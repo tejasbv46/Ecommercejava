@@ -32,7 +32,11 @@ public class SecurityConfig {
     @Bean JwtDecoder jwtDecoder(SecretKey key){return NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();}
     @Bean Converter<org.springframework.security.oauth2.jwt.Jwt,? extends AbstractAuthenticationToken> jwtAuthenticationConverter(){
         JwtAuthenticationConverter converter=new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> jwt.getClaimAsStringList("roles").stream().map(role->new SimpleGrantedAuthority("ROLE_"+role)).collect(Collectors.toList()));
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            List<String> roles = jwt.getClaimAsStringList("roles");
+            if (roles == null) return List.of();
+            return roles.stream().map(role->new SimpleGrantedAuthority("ROLE_"+role)).collect(Collectors.toList());
+        });
         return converter;
     }
     @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origin}") String origin){
