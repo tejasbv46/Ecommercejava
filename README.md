@@ -1,6 +1,6 @@
-# Common Thread — Full Stack Commerce
+# Common Thread by Tejas BV — Full Stack Commerce
 
-A portfolio scale e-commerce modular monolith built with Java and Spring Boot, React, and MySQL. It includes customer accounts, an admin store studio, inventory-aware carts, order history, and a **mock only** payment flow. It never accepts card numbers or CVVs.
+A portfolio scale e-commerce modular monolith founded by **Tejas BV**, built with Java and Spring Boot, React, and MySQL. It includes customer accounts, an admin store studio, 112 seeded products across 8 categories priced in Indian Rupees (INR / ₹), inventory-aware carts, order history, and a **mock only** payment flow. It never accepts card numbers or CVVs.
 
 ## Run the complete app
 
@@ -14,7 +14,7 @@ docker compose up --build
 
 Edit `.env` first: replace every placeholder with local values. Use different long values for `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `JWT_SECRET`; make the admin password strong. `.env` is ignored by Git. Do not reuse these local values in production.
 
-Open [http://localhost:5173](http://localhost:5173). The REST API is at [http://localhost:8081/api](http://localhost:8081/api), and its health check is [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health). Docker maps the API to host port 8081 because 8080 is already occupied on this Windows machine. On first startup, the backend creates the admin from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, creates the CUSTOMER and ADMIN roles, and seeds a small sample catalog. Product photos are stored in a separate persistent Docker volume.
+Open [http://localhost:5173](http://localhost:5173). The REST API is at [http://localhost:8081/api](http://localhost:8081/api), and its health check is [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health). Docker maps the API to host port 8081 because 8080 is already occupied on this Windows machine. On first startup, the backend creates the admin from `ADMIN_EMAIL` and `ADMIN_PASSWORD` (defaulting `ADMIN_NAME` to `Tejas BV`), creates the CUSTOMER and ADMIN roles, and seeds 112 products across 8 categories in INR (₹). Product photos are stored in a separate persistent Docker volume.
 
 Stop the containers with `Ctrl+C`, or run `docker compose down`. MySQL data remains in the `mysql-data` volume when containers stop. `docker compose down -v` removes that volume and permanently deletes local database data.
 
@@ -276,4 +276,4 @@ docker-compose.yml       MySQL, API and Nginx frontend services
 
 ## GitHub and next improvements
 
-Create a GitHub repository, add it as `origin`, review `.env` is absent from `git status`, then push the main branch. Do not push local credentials. This app is intentionally a modular monolith; later improvements can add coupons, reviews, persistent email notifications, an object store, CI deployment, and a real provider sandbox after its backend verification flow is implemented.
+Founded by **Tejas BV**. Create a GitHub repository, add it as `origin`, review `.env` is absent from `git status`, then push the main branch. Do not push local credentials. This app is intentionally a modular monolith; later improvements can add coupons, reviews, persistent email notifications, an object store, CI deployment, and a real provider sandbox after its backend verification flow is implemented.

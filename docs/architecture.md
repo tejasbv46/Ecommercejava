@@ -20,7 +20,7 @@ Spring annotations used in this project:
 
 ## Cart and checkout example
 
-Suppose a product costs `$40`, is discounted to `$32`, has 3 units available, and a customer adds 2. The cart displays `$64`; neither the browser nor a request body can override `$32`. At checkout, the backend reloads the cart and address, locks the account/cart/product rows, checks that the product is ACTIVE with at least 2 units, and reserves 2 units. The order stores quantity 2 and unit price `$32`, even if the admin later changes the product to `$38`.
+Suppose a product costs `₹400`, is discounted to `₹320`, has 3 units available, and a customer adds 2. The cart displays `₹640`; neither the browser nor a request body can override `₹320`. At checkout, the backend reloads the cart and address, locks the account/cart/product rows, checks that the product is ACTIVE with at least 2 units, and reserves 2 units. The order stores quantity 2 and unit price `₹320`, even if the admin later changes the product to `₹380`.
 
 The customer row lock serializes checkouts for a customer while their idempotency key is checked. A unique `(owner_id, idempotency_key)` constraint remains the final guard. Product rows are locked in deterministic ID order before stock is checked and updated. If any insert or validation fails after reservation, `@Transactional` rolls the stock update back. This prevents negative inventory and two simultaneous checkouts from both consuming the last unit.
 
