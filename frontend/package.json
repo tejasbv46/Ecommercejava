@@ -2,6 +2,7 @@
   "name": "common-thread-storefront",
   "private": true,
   "version": "1.0.0",
+  "author": "Tejas BV",
   "type": "module",
   "scripts": { "dev": "vite --host 0.0.0.0", "build": "vite build", "preview": "vite preview --host 0.0.0.0" },
   "dependencies": { "@vitejs/plugin-react": "6.3.1", "axios": "1.22.0", "react": "19.3.1", "react-dom": "19.3.1", "react-router-dom": "7.18.7" },
