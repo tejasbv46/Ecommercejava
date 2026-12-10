@@ -1,0 +1,23 @@
+# Java / Maven
+target/
+backend/target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# React / Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Local secrets and runtime uploads
+.env
+backend/uploads/**
+!backend/uploads/.gitkeep
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
