@@ -37,6 +37,6 @@ app:
   admin:
     email: ${ADMIN_EMAIL}
     password: ${ADMIN_PASSWORD}
-    name: ${ADMIN_NAME:Store Admin}
+    name: ${ADMIN_NAME:Tejas BV}
   cors:
     allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
