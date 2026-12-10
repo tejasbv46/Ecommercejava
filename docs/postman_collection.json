@@ -1,0 +1,65 @@
+{
+  "info": {
+    "name": "Common Thread Shop API",
+    "description": "Local mock-payment portfolio app. No real payment data is accepted.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key":"baseUrl","value":"http://localhost:8081"},
+    {"key":"token","value":""},
+    {"key":"email","value":""},
+    {"key":"password","value":""},
+    {"key":"productId","value":""},
+    {"key":"addressId","value":""},
+    {"key":"orderId","value":""},
+    {"key":"paymentId","value":""},
+    {"key":"idempotencyKey","value":""}
+  ],
+  "item": [
+    {
+      "name":"1 · Create a customer account",
+      "event":[{"listen":"prerequest","script":{"type":"text/javascript","exec":["const email = `shopper-${Date.now()}@example.test`;","pm.collectionVariables.set('email', email);","pm.collectionVariables.set('password', 'Local-Demo-Pass-123!');"]}},{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Customer created', () => pm.response.to.have.status(201));","const data = pm.response.json();","pm.collectionVariables.set('token', data.token);"]}}],
+      "request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"name\": \"Demo Customer\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"},"url":"{{baseUrl}}/api/auth/register"}
+    },
+    {
+      "name":"2 · Browse products",
+      "event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Catalog loaded', () => pm.response.to.have.status(200));","const data = pm.response.json();","if (data.content?.[0]) pm.collectionVariables.set('productId', data.content[0].id);"]}}],
+      "request":{"method":"GET","url":"{{baseUrl}}/api/products?page=0&size=12&sort=createdAt&direction=desc"}
+    },
+    {
+      "name":"3 · Add the first result to the cart",
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1\n}"},"url":"{{baseUrl}}/api/cart/items"}
+    },
+    {
+      "name":"4 · Save a delivery address",
+      "event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Address saved', () => pm.response.to.have.status(201));","pm.collectionVariables.set('addressId', pm.response.json().id);"]}}],
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"recipient\": \"Demo Customer\",\n  \"line1\": \"12 Garden Lane\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"postalCode\": \"411001\",\n  \"country\": \"India\"\n}"},"url":"{{baseUrl}}/api/addresses"}
+    },
+    {
+      "name":"5 · Checkout (reserves stock)",
+      "event":[{"listen":"prerequest","script":{"type":"text/javascript","exec":["pm.collectionVariables.set('idempotencyKey', `checkout-${Date.now()}`);"]}},{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Pending order created', () => pm.response.to.have.status(201));","const order = pm.response.json();","pm.collectionVariables.set('orderId', order.id);","pm.collectionVariables.set('paymentId', order.paymentId);"]}}],
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"Idempotency-Key","value":"{{idempotencyKey}}"}],"body":{"mode":"raw","raw":"{\n  \"addressId\": \"{{addressId}}\"\n}"},"url":"{{baseUrl}}/api/orders/checkout"}
+    },
+    {
+      "name":"6 · Simulate successful payment",
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"outcome\": \"SUCCESS\"\n}"},"url":"{{baseUrl}}/api/payments/{{paymentId}}/mock-process"}
+    },
+    {
+      "name":"7 · View my order history",
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"GET","url":"{{baseUrl}}/api/orders"}
+    },
+    {
+      "name":"Alternative · Simulate a failed payment",
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"outcome\": \"FAILED\"\n}"},"url":"{{baseUrl}}/api/payments/{{paymentId}}/mock-process"}
+    },
+    {
+      "name":"Admin · Sign in",
+      "event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Admin signed in', () => pm.response.to.have.status(200));","pm.collectionVariables.set('token', pm.response.json().token);"]}}],
+      "request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"email\": \"admin@example.com\",\n  \"password\": \"<value-from-local-env>\"\n}"},"url":"{{baseUrl}}/api/auth/login"}
+    },
+    {
+      "name":"Admin · Dashboard",
+      "request":{"auth":{"type":"bearer","bearer":[{"key":"token","value":"{{token}}","type":"string"}]},"method":"GET","url":"{{baseUrl}}/api/admin/dashboard"}
+    }
+  ]
+}
