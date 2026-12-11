@@ -40,3 +40,8 @@ app:
     name: ${ADMIN_NAME:Tejas BV}
   cors:
     allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  razorpay:
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com/v1}

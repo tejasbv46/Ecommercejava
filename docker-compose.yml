@@ -32,6 +32,9 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Store Admin}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       APP_UPLOAD_DIR: /app/uploads
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     ports:
       - "${API_HOST_PORT:-8081}:8080"
     volumes:
