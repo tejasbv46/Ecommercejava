@@ -293,7 +293,7 @@ function UpiQrCode({ uri }) {
 }
 
 function PaymentResult() {
-  const {paymentId}=useParams();const [params]=useSearchParams();const [payment,setPayment]=useState(null);const [tab,setTab]=useState(params.get('method')||'UPI');const [upiId,setUpiId]=useState('tejasbv@okicici');const [cardNum,setCardNum]=useState('4111 1111 1111 1111');const [cardExp,setCardExp]=useState('12/28');const [cardCvv,setCardCvv]=useState('123');const [cardName,setCardName]=useState('Tejas BV');const [bank,setBank]=useState('HDFC Bank');const [wallet,setWallet]=useState('PhonePe Wallet');const [stage,setStage]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const notify=useNotice();const {user,refreshCart}=useAuth();
+  const {paymentId}=useParams();const [params]=useSearchParams();const [payment,setPayment]=useState(null);const [tab,setTab]=useState(params.get('method')||'UPI');const [upiId,setUpiId]=useState('success@razorpay');const [cardNum,setCardNum]=useState('4111 1111 1111 1111');const [cardExp,setCardExp]=useState('12/28');const [cardCvv,setCardCvv]=useState('123');const [cardName,setCardName]=useState('Tejas BV');const [bank,setBank]=useState('HDFC Bank');const [wallet,setWallet]=useState('PhonePe Wallet');const [stage,setStage]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const notify=useNotice();const {user,refreshCart}=useAuth();
   useEffect(()=>{
     let active=true;
     api.get(`/payments/${paymentId}`).then(async r=>{
@@ -307,6 +307,20 @@ function PaymentResult() {
     }).catch(e=>{if(active)setError(errorMessage(e));});
     return ()=>{active=false;};
   },[paymentId]);
+
+  useEffect(()=>{
+    if(!payment||payment.status!=='PENDING')return;
+    const timer=window.setInterval(()=>{
+      api.get(`/payments/${paymentId}`).then(async r=>{
+        if(r.data.status!=='PENDING'){
+          setPayment(r.data);
+          await refreshCart();
+          notify(r.data.status==='SUCCESS'?'Payment confirmed via real-time webhook.':'Payment declined; stock restored.',r.data.status==='SUCCESS'?'success':'error');
+        }
+      }).catch(()=>{});
+    },2500);
+    return ()=>window.clearInterval(timer);
+  },[paymentId,payment?.status]);
 
   const openRazorpay=async()=>{
     setBusy(true);setError('');setStage('Connecting to Razorpay Checkout…');
@@ -353,7 +367,8 @@ function PaymentResult() {
       setStage('Initializing secure gateway session…');
       let current=payment;
       if(!current.gatewayOrderId){const g=await api.post(`/payments/${paymentId}/gateway-order`,{method:tab});current=g.data;setPayment(current);}
-      if(outcome==='FAILED'){
+      const resolvedOutcome=outcome==='FAILED'||(tab==='UPI'&&upiId.trim().toLowerCase()==='failure@razorpay')?'FAILED':'SUCCESS';
+      if(resolvedOutcome==='FAILED'){
         setStage('Bank declined transaction · restoring inventory…');
         const {data}=await api.post(`/payments/${paymentId}/fail`,{method:tab,reason:'Simulated bank decline'});
         setPayment(data);notify('Payment declined; inventory was released.','error');return;
@@ -374,7 +389,7 @@ function PaymentResult() {
   };
 
   const formatCard=(val)=>val.replace(/\D/g,'').slice(0,16).replace(/(.{4})/g,'$1 ').trim();
-  const upiUri=`upi://pay?pa=tejasbv@okicici&pn=Common%20Thread&am=${Number(payment?.amount||0).toFixed(2)}&cu=INR&tn=${encodeURIComponent(payment?.orderNumber||'Order')}`;
+  const upiUri=`upi://pay?pa=commonthread.demo@upi&pn=Common%20Thread&am=${Number(payment?.amount||0).toFixed(2)}&cu=INR&tn=${encodeURIComponent(payment?.orderNumber||'Order')}`;
   const validUpi=/^[\w.-]+@[\w.-]+$/.test(upiId.trim());
 
   return <div className="payment-page">
@@ -433,9 +448,9 @@ function PaymentResult() {
                 <div className="upi-divider"><span>OR PAY USING UPI ID</span></div>
                 <label className="gateway-field">
                   <div className="field-label-row"><span>Enter UPI ID / VPA</span>{validUpi&&<span className="vpa-verified">✓ Verified VPA</span>}</div>
-                  <input value={upiId} onChange={e=>setUpiId(e.target.value)} placeholder="name@okicici"/>
+                  <input value={upiId} onChange={e=>setUpiId(e.target.value)} placeholder="success@razorpay"/>
                 </label>
-                <div className="upi-apps">{['tejasbv@okicici','success@razorpay','customer@ybl'].map(v=><button key={v} type="button" className={`filter-pill small ${upiId===v?'active':''}`} onClick={()=>setUpiId(v)}>{v}</button>)}</div>
+                <div className="upi-apps">{['success@razorpay','commonthread.demo@upi','failure@razorpay'].map(v=><button key={v} type="button" className={`filter-pill small ${upiId===v?'active':''}`} onClick={()=>setUpiId(v)}>{v}</button>)}</div>
               </div>}
 
               {tab==='CARD'&&<div className="gateway-body">
