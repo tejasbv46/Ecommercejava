@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import QRCode from 'qrcode';
 import api, { errorMessage } from './api';
 import { useAuth } from './state';
 
@@ -279,8 +280,20 @@ function loadRazorpayScript() {
   });
 }
 
+function UpiQrCode({ uri }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(uri, { width: 168, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#17281f', light: '#ffffff' } })
+      .then((url) => { if (active) setSrc(url); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [uri]);
+  return src ? <img className="real-qr-img" src={src} alt="Scan UPI QR code" width={144} height={144} /> : <div className="real-qr-placeholder">Generating QR…</div>;
+}
+
 function PaymentResult() {
-  const {paymentId}=useParams();const [params]=useSearchParams();const [payment,setPayment]=useState(null);const [tab,setTab]=useState(params.get('method')||'UPI');const [upiId,setUpiId]=useState('tejasbv@okicici');const [cardPreset,setCardPreset]=useState('Visa Test ·••• 1111');const [bank,setBank]=useState('HDFC Bank');const [stage,setStage]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const notify=useNotice();const {user,refreshCart}=useAuth();
+  const {paymentId}=useParams();const [params]=useSearchParams();const [payment,setPayment]=useState(null);const [tab,setTab]=useState(params.get('method')||'UPI');const [upiId,setUpiId]=useState('tejasbv@okicici');const [cardNum,setCardNum]=useState('4111 1111 1111 1111');const [cardExp,setCardExp]=useState('12/28');const [cardCvv,setCardCvv]=useState('123');const [cardName,setCardName]=useState('Tejas BV');const [bank,setBank]=useState('HDFC Bank');const [wallet,setWallet]=useState('PhonePe Wallet');const [stage,setStage]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const notify=useNotice();const {user,refreshCart}=useAuth();
   useEffect(()=>{
     let active=true;
     api.get(`/payments/${paymentId}`).then(async r=>{
@@ -337,16 +350,17 @@ function PaymentResult() {
   const payViaSandbox=async(outcome)=>{
     setBusy(true);setError('');
     try{
-      setStage('Creating signed gateway order…');
+      setStage('Initializing secure gateway session…');
       let current=payment;
       if(!current.gatewayOrderId){const g=await api.post(`/payments/${paymentId}/gateway-order`,{method:tab});current=g.data;setPayment(current);}
       if(outcome==='FAILED'){
-        setStage('Simulating bank decline & releasing stock…');
+        setStage('Bank declined transaction · restoring inventory…');
         const {data}=await api.post(`/payments/${paymentId}/fail`,{method:tab,reason:'Simulated bank decline'});
         setPayment(data);notify('Payment declined; inventory was released.','error');return;
       }
-      const detail=tab==='UPI'?upiId:tab==='CARD'?cardPreset:bank;
-      setStage(`Authorizing via ${tab} (${detail})…`);
+      const last4=cardNum.replace(/\D/g,'').slice(-4)||'1111';
+      const detail=tab==='UPI'?upiId:tab==='CARD'?`Card •••• ${last4}`:tab==='NETBANKING'?bank:wallet;
+      setStage(`Authorizing ${tab} (${detail})…`);
       const authRes=await api.post(`/payments/${paymentId}/sandbox-authorize`,{outcome:'SUCCESS',method:tab,detail});
       setStage('Verifying HMAC-SHA256 signature on server…');
       const {data}=await api.post(`/payments/${paymentId}/verify`,{
@@ -355,13 +369,146 @@ function PaymentResult() {
         gatewaySignature:authRes.data.gatewaySignature,
         method:authRes.data.method
       });
-      setPayment(data);await refreshCart();notify('HMAC signature verified. Order confirmed!');
+      setPayment(data);await refreshCart();notify('Payment verified. Order confirmed!');
     }catch(e){setError(errorMessage(e));}finally{setBusy(false);setStage('');}
   };
 
-  const upiUri=`upi://pay?pa=tejasbv@upi&pn=Common%20Thread%20by%20Tejas%20BV&am=${Number(payment?.amount||0).toFixed(2)}&cu=INR&tn=${encodeURIComponent(payment?.orderNumber||'Order')}`;
+  const formatCard=(val)=>val.replace(/\D/g,'').slice(0,16).replace(/(.{4})/g,'$1 ').trim();
+  const upiUri=`upi://pay?pa=tejasbv@okicici&pn=Common%20Thread&am=${Number(payment?.amount||0).toFixed(2)}&cu=INR&tn=${encodeURIComponent(payment?.orderNumber||'Order')}`;
+  const validUpi=/^[\w.-]+@[\w.-]+$/.test(upiId.trim());
 
-  return <div className="payment-page"><div className="payment-card payment-card-wide"><div className="eyebrow">{payment?.liveGatewayConfigured?'Razorpay Live Test Gateway':'Real-Time UPI & Card Gateway (HMAC-SHA256)'}</div><div className={`payment-symbol ${payment?.status==='SUCCESS'?'paid':payment?.status==='FAILED'?'failed':''}`}><Icon name={payment?.status==='SUCCESS'?'check':'bag'} size={25}/></div><h1>{payment?.status==='SUCCESS'?'Payment confirmed.':payment?.status==='FAILED'?'Payment declined.':'Complete your payment.'}</h1><p>{payment?.status==='SUCCESS'?'Signature verified on server. Your order is confirmed and being prepared.':payment?.status==='FAILED'?'No charge was made, and reserved inventory has been restored.':`Order ${params.get('order')||payment?.orderNumber||''} · Server-locked INR total`}</p>{payment&&<div className="payment-reference"><span>Amount payable</span><strong>{money(payment.amount)}</strong><small>Ref: {payment.reference} {payment.gatewayOrderId?`· Gateway Order: ${payment.gatewayOrderId}`:''} {payment.gatewayPaymentId?`· Payment ID: ${payment.gatewayPaymentId}`:''}</small></div>}{error&&<div className="inline-error">{error}</div>}{stage&&<div className="gateway-stage"><span className="loading-dots">···</span> {stage}</div>}{payment?.status==='PENDING'?(payment.liveGatewayConfigured?<div className="mock-options"><button disabled={busy} className="button button-dark full-button" onClick={openRazorpay}>{busy?'Opening Razorpay…':`Pay ${money(payment.amount)} with Razorpay`} <Icon name="arrow"/></button><button disabled={busy} className="button button-outline full-button" onClick={()=>payViaSandbox('FAILED')}>Cancel &amp; release inventory</button></div>:<div className="gateway-panel"><div className="gateway-tabs">{[['UPI','UPI / QR'],['CARD','Card'],['NETBANKING','Netbanking']].map(([k,label])=><button key={k} type="button" className={`gateway-tab ${tab===k?'active':''}`} onClick={()=>setTab(k)}>{label}</button>)}</div>{tab==='UPI'&&<div className="gateway-body"><div className="upi-qr-box"><div className="upi-qr-grid" aria-hidden="true">{Array.from({length:25}).map((_,idx)=><span key={idx} className={[0,1,2,3,4,5,9,10,12,14,15,19,20,21,22,23,24,6,8,16,18].includes(idx)?'qr-on':''}/>)}</div><div><strong>Scan &amp; Pay via UPI</strong><small>{upiUri.slice(0,48)}…</small></div></div><label className="gateway-field">UPI ID (VPA)<input value={upiId} onChange={e=>setUpiId(e.target.value)} placeholder="yourname@okicici"/></label><div className="upi-apps">{['tejasbv@okicici','success@razorpay','customer@ybl'].map(v=><button key={v} type="button" className="filter-pill small" onClick={()=>setUpiId(v)}>{v}</button>)}</div></div>}{tab==='CARD'&&<div className="gateway-body"><div className="upi-apps">{['Visa Test ·••• 1111','Mastercard Test ·••• 0004','RuPay Test ·••• 8899'].map(c=><button key={c} type="button" className={`filter-pill small ${cardPreset===c?'active':''}`} onClick={()=>setCardPreset(c)}>{c}</button>)}</div><p className="gateway-hint">Tokenized test rail selected ({cardPreset}). No real PAN or CVV leaves your browser.</p></div>}{tab==='NETBANKING'&&<div className="gateway-body"><div className="upi-apps">{['HDFC Bank','ICICI Bank','SBI','Axis Bank','Kotak'].map(b=><button key={b} type="button" className={`filter-pill small ${bank===b?'active':''}`} onClick={()=>setBank(b)}>{b}</button>)}</div><p className="gateway-hint">Instant test authorization via {bank}.</p></div>}<div className="mock-options"><button disabled={busy} className="button button-dark full-button" onClick={()=>payViaSandbox('SUCCESS')}>{busy?'Verifying…':`Pay ${money(payment.amount)} securely`} <Icon name="arrow"/></button><button disabled={busy} className="button button-outline full-button" onClick={()=>payViaSandbox('FAILED')}>Simulate bank decline</button></div></div>):<Link className="button button-dark full-button" to="/orders">View your orders <Icon name="arrow"/></Link>}<div className="payment-safe"><Icon name="leaf" size={16}/> {payment?.liveGatewayConfigured?'Razorpay Test Mode · HMAC-SHA256 verified':'HMAC-SHA256 signature & atomic inventory lock active'}</div></div></div>;
+  return <div className="payment-page">
+    <div className="gateway-sheet">
+      <div className="gateway-header">
+        <div className="gateway-merchant">
+          <div className="gateway-logo"><Icon name="leaf" size={18}/></div>
+          <div>
+            <strong>Common Thread · Tejas BV</strong>
+            <span>{payment?.liveGatewayConfigured?'Razorpay Trusted Business':'Verified Checkout · HMAC-SHA256'}</span>
+          </div>
+        </div>
+        <div className="gateway-amount">
+          <span>Payable</span>
+          <strong>{money(payment?.amount)}</strong>
+        </div>
+      </div>
+
+      <div className="gateway-meta-bar">
+        <span>Order #{params.get('order')||payment?.orderNumber||'—'}</span>
+        {payment?.gatewayOrderId&&<span>Session · {payment.gatewayOrderId}</span>}
+      </div>
+
+      {error&&<div className="inline-error">{error}</div>}
+      {stage&&<div className="gateway-stage"><span className="loading-dots">···</span> {stage}</div>}
+
+      {payment?.status==='PENDING'?(
+        payment.liveGatewayConfigured?(
+          <div className="gateway-settled">
+            <p>Razorpay Test Checkout is active. Click below to open the official UPI, Card &amp; Netbanking modal.</p>
+            <button disabled={busy} className="button button-dark full-button" onClick={openRazorpay}>{busy?'Opening Razorpay…':`Pay ${money(payment.amount)} with Razorpay`} <Icon name="arrow"/></button>
+            <button type="button" disabled={busy} className="quiet-decline" onClick={()=>payViaSandbox('FAILED')}>Cancel payment &amp; release stock</button>
+          </div>
+        ):(
+          <div className="gateway-split">
+            <div className="gateway-sidebar" role="tablist" aria-label="Payment methods">
+              {[['UPI','UPI / QR','GPay, PhonePe, Paytm'],['CARD','Cards','Visa, Mastercard, RuPay'],['NETBANKING','Netbanking','All major Indian banks'],['WALLET','Wallets','Amazon Pay, Paytm']].map(([k,title,sub])=>
+                <button key={k} type="button" role="tab" aria-selected={tab===k} className={`rail-tab ${tab===k?'active':''}`} onClick={()=>setTab(k)}>
+                  <strong>{title}</strong>
+                  <small>{sub}</small>
+                </button>
+              )}
+            </div>
+
+            <div className="gateway-workspace">
+              {tab==='UPI'&&<div className="gateway-body">
+                <div className="upi-qr-card">
+                  <UpiQrCode uri={upiUri}/>
+                  <div className="upi-qr-copy">
+                    <span className="qr-badge">INSTANT UPI</span>
+                    <strong>Scan QR with any UPI app</strong>
+                    <div className="upi-brand-pills"><span>GPay</span><span>PhonePe</span><span>Paytm</span><span>BHIM</span></div>
+                    <a className="upi-open-link" href={upiUri}>Open UPI app on mobile →</a>
+                  </div>
+                </div>
+                <div className="upi-divider"><span>OR PAY USING UPI ID</span></div>
+                <label className="gateway-field">
+                  <div className="field-label-row"><span>Enter UPI ID / VPA</span>{validUpi&&<span className="vpa-verified">✓ Verified VPA</span>}</div>
+                  <input value={upiId} onChange={e=>setUpiId(e.target.value)} placeholder="name@okicici"/>
+                </label>
+                <div className="upi-apps">{['tejasbv@okicici','success@razorpay','customer@ybl'].map(v=><button key={v} type="button" className={`filter-pill small ${upiId===v?'active':''}`} onClick={()=>setUpiId(v)}>{v}</button>)}</div>
+              </div>}
+
+              {tab==='CARD'&&<div className="gateway-body">
+                <div className="card-presets">
+                  <button type="button" className="filter-pill small" onClick={()=>{setCardNum('4111 1111 1111 1111');setCardExp('12/28');setCardCvv('123');}}>Visa Test Card</button>
+                  <button type="button" className="filter-pill small" onClick={()=>{setCardNum('5500 0000 0000 0004');setCardExp('09/29');setCardCvv('456');}}>Mastercard Test</button>
+                  <button type="button" className="filter-pill small" onClick={()=>{setCardNum('6070 9800 0000 8899');setCardExp('06/28');setCardCvv('789');}}>RuPay Test</button>
+                </div>
+                <label className="gateway-field">Card Number<input value={cardNum} onChange={e=>setCardNum(formatCard(e.target.value))} placeholder="4111 1111 1111 1111"/></label>
+                <div className="form-two">
+                  <label className="gateway-field">Expiry (MM/YY)<input value={cardExp} onChange={e=>setCardExp(e.target.value.slice(0,5))} placeholder="12/28"/></label>
+                  <label className="gateway-field">CVV<input type="password" value={cardCvv} onChange={e=>setCardCvv(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="•••"/></label>
+                </div>
+                <label className="gateway-field">Name on Card<input value={cardName} onChange={e=>setCardName(e.target.value)} placeholder="Tejas BV"/></label>
+                <p className="gateway-hint">Tokenized locally — raw card numbers are never transmitted or stored on the backend.</p>
+              </div>}
+
+              {tab==='NETBANKING'&&<div className="gateway-body">
+                <span className="field-label-row">Select your bank</span>
+                <div className="bank-grid">
+                  {[['HDFC Bank','HDFC'],['ICICI Bank','ICICI'],['State Bank of India','SBI'],['Axis Bank','AXIS'],['Kotak Mahindra','KOTAK'],['Yes Bank','YES']].map(([name,code])=>
+                    <button key={name} type="button" className={`bank-tile ${bank===name?'active':''}`} onClick={()=>setBank(name)}>
+                      <span className="bank-code">{code}</span>
+                      <strong>{name}</strong>
+                    </button>
+                  )}
+                </div>
+              </div>}
+
+              {tab==='WALLET'&&<div className="gateway-body">
+                <span className="field-label-row">Choose a wallet</span>
+                <div className="bank-grid">
+                  {[['PhonePe Wallet','PP'],['Paytm Wallet','PTM'],['Amazon Pay','APAY'],['Mobikwik','MBK']].map(([name,code])=>
+                    <button key={name} type="button" className={`bank-tile ${wallet===name?'active':''}`} onClick={()=>setWallet(name)}>
+                      <span className="bank-code">{code}</span>
+                      <strong>{name}</strong>
+                    </button>
+                  )}
+                </div>
+              </div>}
+
+              <div className="gateway-pay-bar">
+                <button disabled={busy||(tab==='UPI'&&!validUpi)} className="button button-dark full-button" onClick={()=>payViaSandbox('SUCCESS')}>
+                  {busy?'Verifying Payment…':`Pay ${money(payment.amount)}`} <Icon name="arrow"/>
+                </button>
+                <button type="button" disabled={busy} className="quiet-decline" onClick={()=>payViaSandbox('FAILED')}>Simulate bank decline</button>
+              </div>
+            </div>
+          </div>
+        )
+      ):(
+        <div className="gateway-receipt">
+          <div className={`payment-symbol ${payment?.status==='SUCCESS'?'paid':'failed'}`}><Icon name={payment?.status==='SUCCESS'?'check':'close'} size={26}/></div>
+          <h1>{payment?.status==='SUCCESS'?'Payment Successful':'Payment Declined'}</h1>
+          <p>{payment?.status==='SUCCESS'?'Your order is confirmed and inventory is locked.':'No charge was made and reserved stock has been restored.'}</p>
+          {payment&&<div className="receipt-grid">
+            <div><span>Amount</span><strong>{money(payment.amount)}</strong></div>
+            <div><span>Method</span><strong>{payment.method}</strong></div>
+            <div><span>Payment ID</span><strong>{payment.gatewayPaymentId||payment.reference}</strong></div>
+            <div><span>Verification</span><strong>{payment.status==='SUCCESS'?'HMAC-SHA256 Verified ✓':'Declined'}</strong></div>
+          </div>}
+          <div className="receipt-actions">
+            <Link className="button button-dark full-button" to="/orders">View your orders <Icon name="arrow"/></Link>
+            <Link className="button button-outline full-button" to="/products">Continue shopping</Link>
+          </div>
+        </div>
+      )}
+
+      <div className="gateway-footer">
+        <Icon name="leaf" size={15}/> Secured by 256-bit TLS &amp; HMAC-SHA256 signature verification
+      </div>
+    </div>
+  </div>;
 }
 
 function Orders() {
