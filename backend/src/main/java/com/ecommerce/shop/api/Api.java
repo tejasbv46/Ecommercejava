@@ -28,7 +28,12 @@ public final class Api {
     public record OrderItemView(UUID productId,String productName,int quantity,BigDecimal unitPrice,BigDecimal lineTotal) { }
     public record OrderView(UUID id,String paymentId,String orderNumber,BigDecimal total,String address,OrderStatus status,PaymentStatus paymentStatus,String paymentReference,List<OrderItemView> items,Instant createdAt) { }
     public record MockPaymentRequest(@NotNull PaymentStatus outcome) { }
-    public record PaymentView(UUID id,UUID orderId,String orderNumber,String reference,String method,BigDecimal amount,PaymentStatus status,Instant createdAt) { }
+    public record GatewayOrderRequest(@Size(max=30) String method) { }
+    public record SandboxAuthorizeRequest(@NotNull PaymentStatus outcome,@NotBlank @Size(max=30) String method,@Size(max=120) String detail) { }
+    public record SandboxAuthorizeResponse(String gatewayOrderId,String gatewayPaymentId,String gatewaySignature,String method,PaymentStatus outcome) { }
+    public record GatewayVerifyRequest(@NotBlank String gatewayOrderId,@NotBlank String gatewayPaymentId,@NotBlank String gatewaySignature,@Size(max=30) String method) { }
+    public record GatewayFailRequest(@Size(max=80) String gatewayPaymentId,@Size(max=30) String method,@Size(max=200) String reason) { }
+    public record PaymentView(UUID id,UUID orderId,String orderNumber,String reference,String method,BigDecimal amount,PaymentStatus status,String gatewayProvider,String gatewayOrderId,String gatewayPaymentId,String checkoutKeyId,boolean liveGatewayConfigured,Instant createdAt) { }
     public record StatusRequest(@NotNull OrderStatus status) { }
     public record DashboardView(long customers,long products,long orders,long pendingOrders,BigDecimal sales) { }
     public record Message(String message) { }

@@ -45,7 +45,7 @@ public class SecurityConfig {
     }
     @Bean SecurityFilterChain securityFilterChain(HttpSecurity http,Converter<org.springframework.security.oauth2.jwt.Jwt,? extends AbstractAuthenticationToken> converter)throws Exception{
         return http.csrf(csrf->csrf.disable()).cors(Customizer.withDefaults()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/**","/actuator/health","/uploads/**").permitAll()
+            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/**","/api/payments/webhook/**","/actuator/health","/uploads/**").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/products/**","/api/categories/**").permitAll()
                 .requestMatchers("/api/products/**","/api/categories/**").hasRole("ADMIN")
                 .requestMatchers("/api/admin/**").hasRole("ADMIN").anyRequest().authenticated())

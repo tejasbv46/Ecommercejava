@@ -15,5 +15,8 @@ public final class Views {
         Payment p=payments.findByOrderId(o.getId()).orElse(null);
         return new Api.OrderView(o.getId(),p==null?null:p.getId().toString(),o.getOrderNumber(),o.getTotal(),o.getAddressSnapshot(),o.getStatus(),p==null?PaymentStatus.PENDING:p.getStatus(),p==null?null:p.getReference(),o.getItems().stream().map(i->new Api.OrderItemView(i.getProductId(),i.getProductName(),i.getQuantity(),i.getUnitPrice(),i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity())))).toList(),o.getCreatedAt());
     }
-    public static Api.PaymentView payment(Payment p){return new Api.PaymentView(p.getId(),p.getOrder().getId(),p.getOrder().getOrderNumber(),p.getReference(),p.getMethod(),p.getAmount(),p.getStatus(),p.getCreatedAt());}
+    public static Api.PaymentView payment(Payment p){return payment(p,null,false);}
+    public static Api.PaymentView payment(Payment p,String checkoutKeyId,boolean liveConfigured){
+        return new Api.PaymentView(p.getId(),p.getOrder().getId(),p.getOrder().getOrderNumber(),p.getReference(),p.getMethod(),p.getAmount(),p.getStatus(),p.getGatewayProvider(),p.getGatewayOrderId(),p.getGatewayPaymentId(),checkoutKeyId,liveConfigured,p.getCreatedAt());
+    }
 }
