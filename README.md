@@ -1,6 +1,6 @@
 # Common Thread by Tejas BV — Full Stack Commerce
 
-A portfolio scale e-commerce modular monolith founded by **Tejas BV**, built with Java and Spring Boot, React, and MySQL. It includes customer accounts, an admin store studio, 178 seeded products across 10 categories (Nike, Adidas, Puma, Zara, H&M, Apple, Samsung, Rolex, and more) priced in Indian Rupees (INR / ₹), continuous category browsing, inventory-aware carts, order history, and a **mock only** payment flow. It never accepts card numbers or CVVs.
+A portfolio scale e-commerce modular monolith founded by **Tejas BV**, built with Java and Spring Boot, React, and MySQL. It includes customer accounts, an admin store studio, 178 seeded products across 10 categories (Nike, Adidas, Puma, Zara, H&M, Apple, Samsung, Rolex, and more) priced in Indian Rupees (INR / ₹), continuous category browsing, inventory-aware carts, order history, and a **Razorpay Test Mode + HMAC-SHA256 verified UPI/Card gateway** (with built-in sandbox fallback when API keys are omitted). It never stores card numbers or CVVs.
 
 ## Run the complete app
 
@@ -169,7 +169,11 @@ All JSON request bodies are validated. Protected routes require a JWT; `/api/adm
 | `POST /api/orders/checkout` | Create order/payment from `{ "addressId": "…" }`; requires `Idempotency-Key` header | Customer |
 | `GET /api/orders`, `GET /api/orders/{id}`, `PATCH /api/orders/{id}/cancel` | Own order history/details/cancel | Customer |
 | `POST /api/payments/initiate` | Return the already-created payment for `{ "orderId": "…" }` | Customer |
-| `POST /api/payments/{id}/mock-process` | Sandbox only: `{ "outcome": "SUCCESS" }`, `FAILED`, or `PENDING` | Customer (owner only) |
+| `POST /api/payments/{id}/gateway-order` | Create a Razorpay or signed sandbox gateway order in paise/INR | Customer (owner only) |
+| `POST /api/payments/{id}/verify` | Verify HMAC-SHA256 payment signature and confirm order | Customer (owner only) |
+| `POST /api/payments/{id}/fail` | Record declined gateway attempt and release reserved stock | Customer (owner only) |
+| `POST /api/payments/webhook/razorpay` | Signed Razorpay webhook (`X-Razorpay-Signature` HMAC-SHA256) | Webhook (HMAC signed) |
+| `POST /api/payments/{id}/mock-process` | Legacy sandbox callback: `{ "outcome": "SUCCESS" }`, `FAILED`, or `PENDING` | Customer (owner only) |
 | `GET /api/payments/{id}` | Own payment status | Customer |
 | `GET /api/admin/orders`, `PATCH /api/admin/orders/{id}/status` | Review orders and advance valid fulfilment steps | Admin |
 | `GET /api/admin/customers`, `GET /api/admin/dashboard` | Customer list and sales/count summary | Admin |
