@@ -30,7 +30,7 @@ public class OrderService {
         String number="ORD-"+LocalDate.now().toString().replace("-","")+"-"+UUID.randomUUID().toString().substring(0,8).toUpperCase(Locale.ROOT);
         PurchaseOrder order=orders.save(new PurchaseOrder(number,owner,key.trim(),total,address.snapshot()));
         for(var item:wanted.entrySet()){Product p=byId.get(item.getKey());p.changeStock(-item.getValue());order.addItem(p,item.getValue(),p.effectivePrice());}
-        orders.flush();Payment payment=payments.save(new Payment(order,"MOCK-"+UUID.randomUUID().toString().toUpperCase(Locale.ROOT),total));
+        orders.flush();Payment payment=payments.save(new Payment(order,"PAY-"+UUID.randomUUID().toString().toUpperCase(Locale.ROOT),total));
         return Views.order(order,payments);
     }
     @Transactional(readOnly=true) public List<Api.OrderView> history(String email){Account owner=accounts.findByEmailIgnoreCase(email).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Account not found"));return orders.findHistory(owner.getId()).stream().map(o->Views.order(o,payments)).toList();}
