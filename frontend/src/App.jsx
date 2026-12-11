@@ -28,30 +28,37 @@ function Icon({ name, size = 19 }) {
 function Layout() {
   const { user, signOut, cartCount } = useAuth();
   const [notice, setNotice] = useState(null);
+  const [categories, setCategories] = useState([]);
   const [query, setQuery] = useState('');
   const noticeTimer = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const activeCategory = new URLSearchParams(location.search).get('categoryId') || '';
   const notify = (message, type = 'success') => {
     setNotice({ message, type });
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), 3200);
   };
+  useEffect(() => { api.get('/categories').then(r => setCategories(r.data)).catch(() => {}); }, []);
   useEffect(() => () => { if (noticeTimer.current) window.clearTimeout(noticeTimer.current); }, []);
   useEffect(() => { setQuery(new URLSearchParams(location.search).get('q') || ''); }, [location.pathname, location.search]);
   const search = (event) => { event.preventDefault(); navigate(`/products?q=${encodeURIComponent(query.trim())}`); };
   return <div className="app-shell">
-    <div className="announcement">Founded by Tejas BV <span>·</span> Free shipping over ₹999</div>
+    <div className="announcement">Founded by Tejas BV <span>·</span> Free delivery over ₹999 <span>·</span> 175+ Products in INR</div>
     <header className="site-header">
       <Link className="wordmark" to="/" aria-label="Common Thread by Tejas BV home"><span className="wordmark-mark"><Icon name="leaf" size={21}/></span><span>common<span className="wordmark-light">thread</span></span></Link>
       <nav className="main-nav"><Link to="/products">Shop all</Link><a href="#about">Our point of view</a>{user?.role === 'ADMIN' && <Link to="/admin">Studio</Link>}</nav>
       <div className="header-actions">
-        <form className="header-search" onSubmit={search}><Icon name="search" size={17}/><input aria-label="Search products" placeholder="Search the shop" value={query} onChange={e=>setQuery(e.target.value)}/></form>
+        <form className="header-search" onSubmit={search}><Icon name="search" size={17}/><input aria-label="Search products" placeholder="Search Nike, Zara, Apple, watches..." value={query} onChange={e=>setQuery(e.target.value)}/></form>
         {user ? <Link className="header-user" to={user.role === 'ADMIN' ? '/admin' : '/profile'}><Icon name="user"/><span>{user.name.split(' ')[0]}</span></Link> : <Link className="header-user" to="/login"><Icon name="user"/><span>Sign in</span></Link>}
         <Link className="bag-link" to="/cart" aria-label={`Shopping bag, ${cartCount} items`}><Icon name="bag"/><span className="bag-count">{cartCount}</span></Link>
       </div>
     </header>
-    <main><Outlet context={{ notify }}/></main>
+    {categories.length > 0 && <nav className="category-strip" aria-label="Shop by category">
+      <Link className={`cat-strip-link ${location.pathname === '/products' && !activeCategory ? 'active' : ''}`} to="/products">All Products</Link>
+      {categories.map(c => <Link key={c.id} className={`cat-strip-link ${activeCategory === c.id ? 'active' : ''}`} to={`/products?categoryId=${c.id}`}>{c.name}</Link>)}
+    </nav>}
+    <main><Outlet context={{ notify, categories }}/></main>
     <footer id="about" className="site-footer"><div className="footer-brand"><Link className="wordmark" to="/"><span className="wordmark-mark"><Icon name="leaf" size={20}/></span><span>common<span className="wordmark-light">thread</span></span></Link><p>Everyday goods, considered.<br/>Founded &amp; curated by Tejas BV.</p></div><div className="footer-links"><div><span className="footer-label">Explore</span><Link to="/products">Shop all</Link><Link to="/orders">Your orders</Link></div><div><span className="footer-label">Your account</span><Link to={user?'/profile':'/login'}>Profile &amp; addresses</Link>{user&&<button className="link-button" onClick={()=>{signOut();notify('You are signed out.');navigate('/');}}>Sign out</button>}</div><div className="footer-note">Founded by<br/>Tejas BV.</div></div><div className="footer-bottom"><span>© 2026 Common Thread · Founded by Tejas BV</span><span>Prices in INR (₹). Payments in this demo are simulated.</span></div></footer>
     {notice&&<div className={`toast toast-${notice.type}`} role="status"><span className="toast-dot"/>{notice.message}<button onClick={()=>setNotice(null)} aria-label="Dismiss"><Icon name="close" size={15}/></button></div>}
   </div>;
@@ -59,28 +66,169 @@ function Layout() {
 
 function Guard({ admin = false }) { const { user } = useAuth(); const location = useLocation(); if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />; if (admin && user.role !== 'ADMIN') return <Navigate to="/" replace />; return <Outlet/>; }
 
+function useContinuousProducts({ q = '', categoryId = '', minPrice = '', maxPrice = '', sortField = 'createdAt', sortDir = 'desc', pageSize = 24 }) {
+  const [items, setItems] = useState([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const sentinelRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setError('');
+    setPage(0);
+    api.get('/products', {
+      params: {
+        q: q || undefined,
+        categoryId: categoryId || undefined,
+        minPrice: minPrice || undefined,
+        maxPrice: maxPrice || undefined,
+        sort: sortField,
+        direction: sortDir,
+        page: 0,
+        size: pageSize,
+      },
+    }).then((r) => {
+      if (!active) return;
+      setItems(r.data.content);
+      setTotalElements(r.data.totalElements);
+      setHasMore(r.data.page + 1 < r.data.totalPages);
+    }).catch((e) => {
+      if (active) setError(errorMessage(e));
+    }).finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [q, categoryId, minPrice, maxPrice, sortField, sortDir, pageSize]);
+
+  const loadMore = () => {
+    if (busy || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    api.get('/products', {
+      params: {
+        q: q || undefined,
+        categoryId: categoryId || undefined,
+        minPrice: minPrice || undefined,
+        maxPrice: maxPrice || undefined,
+        sort: sortField,
+        direction: sortDir,
+        page: nextPage,
+        size: pageSize,
+      },
+    }).then((r) => {
+      setItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...r.data.content.filter((x) => !seen.has(x.id))];
+      });
+      setPage(nextPage);
+      setTotalElements(r.data.totalElements);
+      setHasMore(r.data.page + 1 < r.data.totalPages);
+    }).catch((e) => setError(errorMessage(e)))
+      .finally(() => setLoadingMore(false));
+  };
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || busy || loadingMore) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) loadMore();
+    }, { rootMargin: '420px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  return { items, totalElements, hasMore, busy, loadingMore, error, loadMore, sentinelRef };
+}
+
+function CategoryShelf({ title, eyebrow, category }) {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    if (!category?.id) return;
+    api.get('/products', { params: { categoryId: category.id, size: 12, sort: 'createdAt', direction: 'desc' } })
+      .then((r) => setItems(r.data.content)).catch(() => {});
+  }, [category?.id]);
+  if (!category || !items.length) return null;
+  return <section className="section-wrap shelf-section">
+    <div className="section-heading">
+      <div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2></div>
+      <Link className="text-link" to={`/products?categoryId=${category.id}`}>View all in {category.name} <Icon name="arrow" size={17}/></Link>
+    </div>
+    <div className="shelf-row">{items.map((p) => <ProductCard key={p.id} product={p}/>)}</div>
+  </section>;
+}
+
 function Home() {
-  const [featured,setFeatured]=useState([]); const [loading,setLoading]=useState(true);
-  useEffect(()=>{api.get('/products',{params:{size:8,sort:'createdAt',direction:'desc'}}).then(r=>setFeatured(r.data.content)).catch(()=>{}).finally(()=>setLoading(false));},[]);
+  const { categories = [] } = useOutletContext() || {};
+  const [feedCategory, setFeedCategory] = useState('');
+  const feed = useContinuousProducts({ categoryId: feedCategory, pageSize: 20 });
+  const findCat = (name) => categories.find((c) => c.name === name);
+
   return <>
-    <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> Founded by Tejas BV</div><h1>Good things.<br/><em>Made for living.</em></h1><p>Well-made pieces for the everyday, personally curated by founder Tejas BV. Thoughtful in the details, priced in INR, and chosen to stay.</p><Link className="button button-dark" to="/products">Explore 100+ pieces <Icon name="arrow"/></Link><div className="hero-footnote"><span className="hero-dot"/> Curated by Tejas BV · New season</div></div><div className="hero-image"><img src="https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=1600&q=90" alt="Warm, carefully styled everyday home objects"/><div className="hero-image-label"><span>Curated by Tejas BV</span><span>Vol. 01 / 26</span></div><div className="hero-stamp">TEJAS BV<br/>FOUNDER<br/>EDIT.</div></div></section>
-    <section className="ticker"><span>Founded by Tejas BV</span><i>✳</i><span>100+ everyday pieces</span><i>✳</i><span>Considered materials</span><i>✳</i><span>Curated by Tejas BV</span></section>
-    <section className="section-wrap collection-section"><div className="section-heading"><div><div className="eyebrow">Tejas BV Edit / 01</div><h2>Everyday, elevated.</h2></div><Link className="text-link" to="/products">View all pieces <Icon name="arrow" size={17}/></Link></div>{loading?<div className="skeleton-grid">{[1,2,3,4].map(x=><div className="skeleton-card" key={x}/>)}</div>:<ProductGrid products={featured}/>}</section>
-    <section className="story-band"><div className="story-image"><img src="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=1200&q=85" alt="Natural materials and calm interiors" loading="lazy"/></div><div className="story-copy"><div className="eyebrow">Founder&apos;s note · Tejas BV</div><h2>Less noise.<br/><em>More meaning.</em></h2><p>Founded by Tejas BV, Common Thread brings together over 100 useful, quietly beautiful pieces across home, workspace, kitchen, apparel, wellness, and travel.</p><Link className="text-link" to="/products">Get to know the edit <Icon name="arrow" size={17}/></Link><span className="story-index">TEJAS BV · 01 — 03</span></div></section>
-    <section className="values-strip"><div><span className="value-index">01</span><h3>Made to last</h3><p>Quality you can feel, selected by Tejas BV for the long run.</p></div><div><span className="value-index">02</span><h3>Less, but better</h3><p>A considered 100+ piece edit beats an endless scroll.</p></div><div><span className="value-index">03</span><h3>Easy by nature</h3><p>Useful everyday pieces priced transparently in Indian Rupees.</p></div></section>
+    <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> Founded by Tejas BV</div><h1>Every find.<br/><em>One store.</em></h1><p>Nike &amp; Adidas runners, Zara &amp; H&amp;M fashion, Apple tech, Rolex &amp; Fossil watches, kitchenware, and home essentials — curated by Founder Tejas BV in INR.</p><Link className="button button-dark" to="/products">Shop all {feed.totalElements || 175}+ products <Icon name="arrow"/></Link><div className="hero-footnote"><span className="hero-dot"/> Curated by Tejas BV · Free delivery over ₹999</div></div><div className="hero-image"><img src="https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=1600&q=90" alt="Warm, carefully styled everyday home objects"/><div className="hero-image-label"><span>Curated by Tejas BV</span><span>Vol. 01 / 26</span></div><div className="hero-stamp">TEJAS BV<br/>FOUNDER<br/>EDIT.</div></div></section>
+    <section className="ticker"><span>Founded by Tejas BV</span><i>✳</i><span>Nike · Adidas · Puma</span><i>✳</i><span>Zara · H&amp;M · Levi&apos;s</span><i>✳</i><span>Apple · Samsung · Rolex</span></section>
+    {categories.length > 0 && <section className="section-wrap category-hub">
+      <div className="section-heading"><div><div className="eyebrow">Shop by department</div><h2>Browse all categories.</h2></div><Link className="text-link" to="/products">Continuous catalog <Icon name="arrow" size={17}/></Link></div>
+      <div className="category-hub-grid">{categories.map((c) => <Link className="category-hub-card" key={c.id} to={`/products?categoryId=${c.id}`}><span className="eyebrow">Department</span><strong>{c.name}</strong><p>{c.description}</p><span className="cat-go">Explore <Icon name="arrow" size={14}/></span></Link>)}</div>
+    </section>}
+    <CategoryShelf eyebrow="Footwear Showcase" title="Shoes — Nike, Adidas, Puma &amp; more." category={findCat('Shoes & Footwear')}/>
+    <CategoryShelf eyebrow="Fashion Showcase" title="Dresses &amp; Apparel — Zara, H&amp;M, Levi's." category={findCat('Fashion & Dresses')}/>
+    <CategoryShelf eyebrow="Tech &amp; Audio" title="Phones, Laptops &amp; Audio — Apple, Samsung." category={findCat('Electronics & Audio')}/>
+    <section className="section-wrap collection-section">
+      <div className="section-heading"><div><div className="eyebrow">Continuous Feed · Tejas BV</div><h2>Keep scrolling to discover all.</h2></div><span className="feed-count">Showing {feed.items.length} of {feed.totalElements} items</span></div>
+      {categories.length > 0 && <div className="pill-bar"><button className={`filter-pill ${!feedCategory?'active':''}`} onClick={()=>setFeedCategory('')}>All Categories</button>{categories.map(c=><button key={c.id} className={`filter-pill ${feedCategory===c.id?'active':''}`} onClick={()=>setFeedCategory(c.id)}>{c.name}</button>)}</div>}
+      {feed.busy ? <div className="skeleton-grid">{[1,2,3,4,5,6,7,8].map(x=><div className="skeleton-card" key={x}/>)}</div> : <ProductGrid products={feed.items}/>}
+      <div ref={feed.sentinelRef} className="feed-sentinel">
+        {feed.loadingMore && <span className="feed-status">Loading more products···</span>}
+        {!feed.loadingMore && feed.hasMore && <button className="button button-outline" onClick={feed.loadMore}>Load more products <Icon name="arrow" size={16}/></button>}
+        {!feed.hasMore && feed.items.length > 0 && <span className="feed-status">You&apos;ve reached the end of {feed.totalElements} products · Curated by Tejas BV</span>}
+      </div>
+    </section>
+    <section className="story-band"><div className="story-image"><img src="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=1200&q=85" alt="Natural materials and calm interiors" loading="lazy"/></div><div className="story-copy"><div className="eyebrow">Founder&apos;s note · Tejas BV</div><h2>Everything you need.<br/><em>One continuous shop.</em></h2><p>Founded by Tejas BV, Common Thread brings together 175+ distinct items across footwear, fashion, electronics, watches, bags, home, kitchen, and wellness.</p><Link className="text-link" to="/products">Browse full catalog <Icon name="arrow" size={17}/></Link><span className="story-index">TEJAS BV · FOUNDER</span></div></section>
   </>;
 }
 
-function ProductGrid({products=[]}) { if(!products.length)return <div className="empty-state"><span className="empty-icon"><Icon name="leaf" size={24}/></span><h3>Nothing here just yet.</h3><p>Try another category or clear your filters.</p></div>;return <div className="product-grid">{products.map((p,i)=><ProductCard key={p.id} product={p} index={i}/>)}</div>; }
-function ProductCard({product:p,index=0}) { return <Link className="product-card" to={`/products/${p.id}`}><div className="product-image-wrap"><img className="product-image" src={asset(p.imageUrl)} onError={fallbackImg} alt={p.name} loading="lazy"/>{p.discountPrice&&<span className="product-badge">A good find</span>}<span className="product-quick">Discover <Icon name="arrow" size={15}/></span></div><div className="product-meta"><span className="product-category">{p.category?.name||'Objects'} <span>·</span> {p.brand||'Tejas BV'}</span><span className="product-index">{String(index+1).padStart(2,'0')}</span></div><div className="product-title-row"><h3>{p.name}</h3><div className="product-price">{p.discountPrice&&<s>{money(p.price)}</s>}<span>{money(p.effectivePrice)}</span></div></div></Link>; }
+const BRAND_CHIPS = ['Nike', 'Adidas', 'Puma', 'Zara', 'H&M', "Levi's", 'Apple', 'Samsung', 'Rolex', 'Tejas BV'];
+
+function ProductGrid({products=[]}) { if(!products.length)return <div className="empty-state"><span className="empty-icon"><Icon name="leaf" size={24}/></span><h3>Nothing here just yet.</h3><p>Try another category or clear your filters.</p></div>;return <div className="product-grid">{products.map((p)=><ProductCard key={p.id} product={p}/>)}</div>; }
+function ProductCard({product:p}) {
+  const isStudio = p.imageUrl?.includes('dummyjson.com');
+  const off = p.discountPrice && p.price > p.discountPrice ? Math.round((1 - Number(p.discountPrice) / Number(p.price)) * 100) : 0;
+  return <Link className="product-card" to={`/products/${p.id}`}><div className={`product-image-wrap ${isStudio ? 'studio-wrap' : ''}`}><img className={`product-image ${isStudio ? 'product-image-studio' : ''}`} src={asset(p.imageUrl)} onError={fallbackImg} alt={p.name} loading="lazy"/>{off > 0 && <span className="product-badge">{off}% OFF</span>}<span className="product-quick">Quick view <Icon name="arrow" size={15}/></span></div><div className="product-meta"><span className="product-category">{p.brand||'Tejas BV'} <span>·</span> {p.category?.name||'Objects'}</span></div><div className="product-title-row"><h3>{p.name}</h3><div className="product-price">{p.discountPrice&&<s>{money(p.price)}</s>}<span>{money(p.effectivePrice)}</span></div></div></Link>;
+}
 
 function Products() {
-  const [searchParams,setSearchParams]=useSearchParams(); const [data,setData]=useState({content:[],totalPages:0,totalElements:0}); const [categories,setCategories]=useState([]); const [busy,setBusy]=useState(true); const [error,setError]=useState('');
-  const q=searchParams.get('q')||'',categoryId=searchParams.get('categoryId')||'',sort=searchParams.get('sort')||'createdAt',page=Number(searchParams.get('page')||0); const minPrice=searchParams.get('minPrice')||'',maxPrice=searchParams.get('maxPrice')||'';
-  useEffect(()=>{api.get('/categories').then(r=>setCategories(r.data)).catch(()=>{});},[]);
-  useEffect(()=>{setBusy(true);setError('');api.get('/products',{params:{q:q||undefined,categoryId:categoryId||undefined,minPrice:minPrice||undefined,maxPrice:maxPrice||undefined,sort,direction:sort==='name'?'asc':'desc',page,size:12}}).then(r=>setData(r.data)).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));},[q,categoryId,minPrice,maxPrice,sort,page]);
-  const set=(key,value)=>setSearchParams(prev=>{const next=new URLSearchParams(prev);if(value)next.set(key,value);else next.delete(key);if(key!=='page')next.delete('page');return next;});
-  return <div className="shop-page"><div className="shop-intro"><div className="eyebrow">Common Thread by Tejas BV</div><h1>{q?<>The search for <em>“{q}”</em></>:'Shop all pieces.'}</h1><p>Curated by Founder Tejas BV. Find the one that feels right.</p></div><div className="shop-toolbar"><div className="filter-row"><select value={categoryId} onChange={e=>set('categoryId',e.target.value)} aria-label="Filter by category"><option value="">All categories</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><input aria-label="Minimum price" type="number" min="0" placeholder="Min ₹" value={minPrice} onChange={e=>set('minPrice',e.target.value)}/><span className="filter-dash">—</span><input aria-label="Maximum price" type="number" min="0" placeholder="Max ₹" value={maxPrice} onChange={e=>set('maxPrice',e.target.value)}/>{(categoryId||minPrice||maxPrice||q)&&<button className="clear-filter" onClick={()=>setSearchParams({})}>Clear filters <Icon name="close" size={14}/></button>}</div><div className="results-sort"><span>{data.totalElements} pieces</span><select value={sort} onChange={e=>set('sort',e.target.value)} aria-label="Sort products"><option value="createdAt">Recently added</option><option value="name">Name A–Z</option><option value="price">Price</option></select></div></div>{error?<div className="inline-error">{error}</div>:busy?<div className="skeleton-grid">{[1,2,3,4].map(x=><div className="skeleton-card" key={x}/>)}</div>:<ProductGrid products={data.content}/>}<div className="pagination">{page>0&&<button className="text-link" onClick={()=>set('page',String(page-1))}>← Previous</button>}<span>Page {page+1} of {Math.max(data.totalPages,1)}</span>{page+1<data.totalPages&&<button className="text-link" onClick={()=>set('page',String(page+1))}>Next <Icon name="arrow" size={16}/></button>}</div></div>;
+  const { categories = [] } = useOutletContext() || {};
+  const [searchParams,setSearchParams]=useSearchParams();
+  const q=searchParams.get('q')||'',categoryId=searchParams.get('categoryId')||'',sortParam=searchParams.get('sort')||'newest';
+  const minPrice=searchParams.get('minPrice')||'',maxPrice=searchParams.get('maxPrice')||'';
+  const sortMap = {
+    newest: ['createdAt', 'desc'],
+    'price-asc': ['price', 'asc'],
+    'price-desc': ['price', 'desc'],
+    name: ['name', 'asc'],
+  };
+  const [sortField, sortDir] = sortMap[sortParam] || sortMap.newest;
+  const feed = useContinuousProducts({ q, categoryId, minPrice, maxPrice, sortField, sortDir, pageSize: 24 });
+  const set=(key,value)=>setSearchParams(prev=>{const next=new URLSearchParams(prev);if(value)next.set(key,value);else next.delete(key);next.delete('page');return next;});
+  const activeCatName = categories.find(c=>c.id===categoryId)?.name;
+
+  return <div className="shop-page">
+    <div className="shop-intro"><div className="eyebrow">Common Thread by Tejas BV</div><h1>{q?<>Results for <em>“{q}”</em></>:activeCatName?activeCatName:'All products — Continuous Feed.'}</h1><p>Curated by Founder Tejas BV. Scroll continuously across {feed.totalElements} distinct items.</p></div>
+    {categories.length > 0 && <div className="pill-bar"><button className={`filter-pill ${!categoryId?'active':''}`} onClick={()=>set('categoryId','')}>All ({feed.totalElements})</button>{categories.map(c=><button key={c.id} className={`filter-pill ${categoryId===c.id?'active':''}`} onClick={()=>set('categoryId',c.id)}>{c.name}</button>)}</div>}
+    <div className="pill-bar brand-bar"><span className="pill-label">Brands:</span><button className={`filter-pill small ${!q?'active':''}`} onClick={()=>set('q','')}>All</button>{BRAND_CHIPS.map(b=><button key={b} className={`filter-pill small ${q.toLowerCase()===b.toLowerCase()?'active':''}`} onClick={()=>set('q',q.toLowerCase()===b.toLowerCase()?'':b)}>{b}</button>)}</div>
+    <div className="shop-toolbar"><div className="filter-row"><input aria-label="Minimum price" type="number" min="0" placeholder="Min ₹" value={minPrice} onChange={e=>set('minPrice',e.target.value)}/><span className="filter-dash">—</span><input aria-label="Maximum price" type="number" min="0" placeholder="Max ₹" value={maxPrice} onChange={e=>set('maxPrice',e.target.value)}/>{(categoryId||minPrice||maxPrice||q)&&<button className="clear-filter" onClick={()=>setSearchParams({})}>Clear all <Icon name="close" size={14}/></button>}</div><div className="results-sort"><span>Showing {feed.items.length} of {feed.totalElements}</span><select value={sortParam} onChange={e=>set('sort',e.target.value)} aria-label="Sort products"><option value="newest">Featured / Newest</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name">Name: A to Z</option></select></div></div>
+    {feed.error?<div className="inline-error">{feed.error}</div>:feed.busy?<div className="skeleton-grid">{[1,2,3,4,5,6,7,8].map(x=><div className="skeleton-card" key={x}/>)}</div>:<ProductGrid products={feed.items}/>}
+    <div ref={feed.sentinelRef} className="feed-sentinel">
+      {feed.loadingMore && <span className="feed-status">Loading more products···</span>}
+      {!feed.loadingMore && feed.hasMore && <button className="button button-outline" onClick={feed.loadMore}>Load more products <Icon name="arrow" size={16}/></button>}
+      {!feed.hasMore && !feed.busy && feed.items.length > 0 && <span className="feed-status">All {feed.totalElements} items loaded · Founded by Tejas BV</span>}
+    </div>
+  </div>;
 }
 
 function ProductDetails() {
@@ -89,7 +237,8 @@ function ProductDetails() {
   if(loading)return <div className="page-loading">Finding the details<span className="loading-dots">···</span></div>;if(!product)return <div className="not-found"><div className="eyebrow">That piece moved on</div><h1>We couldn't find it.</h1><Link className="button button-dark" to="/products">Back to the collection</Link></div>;
   const maxQty=Math.min(product.stock,MAX_CART_QTY);
   const add=async()=>{if(!user){navigate('/login',{state:{from:'/cart'}});return;}try{await api.post('/cart/items',{productId:product.id,quantity:qty});await refreshCart();notify('Added to your bag.');}catch(e){notify(errorMessage(e),'error');}};
-  return <div className="detail-page"><div className="breadcrumbs"><Link to="/">Home</Link><span>/</span><Link to="/products">Shop</Link><span>/</span><span>{product.name}</span></div><div className="detail-layout"><div className="detail-image"><img src={asset(product.imageUrl)} onError={fallbackImg} alt={product.name}/><span className="detail-image-note">Common Thread by Tejas BV / Objects for everyday</span></div><div className="detail-copy"><div className="eyebrow">{product.category.name} / {product.brand||'Tejas BV'}</div><h1>{product.name}</h1><div className="detail-price">{money(product.effectivePrice)} {product.discountPrice&&<s>{money(product.price)}</s>}</div><p className="detail-description">{product.description}</p><div className="detail-rule"/><div className="detail-stock"><span className={product.stock?'stock-dot':'stock-dot out'}/>{product.stock?`${product.stock} ready to go`:'Currently out of stock'}</div><div className="purchase-row"><div className="quantity-control"><button onClick={()=>setQty(Math.max(1,qty-1))} aria-label="Decrease quantity" disabled={qty<=1}>−</button><span>{qty}</span><button onClick={()=>setQty(Math.min(maxQty,qty+1))} aria-label="Increase quantity" disabled={qty>=maxQty}>+</button></div><button className="button button-dark add-button" disabled={!product.stock} onClick={add}>Add to bag <span>{money(product.effectivePrice*qty)}</span></button></div><div className="detail-perks"><div><span>01</span><p>Curated by Founder<br/>Tejas BV for daily use.</p></div><div><span>02</span><p>Easy delivery<br/>straight to your door.</p></div></div><div className="detail-footer-note"><Icon name="leaf" size={18}/> Chosen with care by Tejas BV.</div></div></div></div>;
+  const isStudio=product.imageUrl?.includes('dummyjson.com');
+  return <div className="detail-page"><div className="breadcrumbs"><Link to="/">Home</Link><span>/</span><Link to="/products">Shop</Link><span>/</span><span>{product.name}</span></div><div className="detail-layout"><div className={`detail-image ${isStudio?'studio-wrap':''}`}><img className={isStudio?'product-image-studio':''} src={asset(product.imageUrl)} onError={fallbackImg} alt={product.name}/><span className="detail-image-note">Common Thread by Tejas BV / Objects for everyday</span></div><div className="detail-copy"><div className="eyebrow">{product.category.name} / {product.brand||'Tejas BV'}</div><h1>{product.name}</h1><div className="detail-price">{money(product.effectivePrice)} {product.discountPrice&&<s>{money(product.price)}</s>}</div><p className="detail-description">{product.description}</p><div className="detail-rule"/><div className="detail-stock"><span className={product.stock?'stock-dot':'stock-dot out'}/>{product.stock?`${product.stock} ready to go`:'Currently out of stock'}</div><div className="purchase-row"><div className="quantity-control"><button onClick={()=>setQty(Math.max(1,qty-1))} aria-label="Decrease quantity" disabled={qty<=1}>−</button><span>{qty}</span><button onClick={()=>setQty(Math.min(maxQty,qty+1))} aria-label="Increase quantity" disabled={qty>=maxQty}>+</button></div><button className="button button-dark add-button" disabled={!product.stock} onClick={add}>Add to bag <span>{money(product.effectivePrice*qty)}</span></button></div><div className="detail-perks"><div><span>01</span><p>Curated by Founder<br/>Tejas BV for daily use.</p></div><div><span>02</span><p>Easy delivery<br/>straight to your door.</p></div></div><div className="detail-footer-note"><Icon name="leaf" size={18}/> Chosen with care by Tejas BV.</div></div></div></div>;
 }
 
 function AuthPage({register=false}) {
